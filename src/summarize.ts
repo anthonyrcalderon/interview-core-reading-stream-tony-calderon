@@ -1,7 +1,6 @@
 import { createCleaner } from './cleaner.ts';
 import type { Config, Reading, WindowSummary } from './types.ts';
-
-type Totals = { count: number; min: number; max: number; sum: number };
+import { addToWindow, toSummary, type DeviceWindows } from './windows.ts';
 
 /**
  * Tier 1. Clean `readings` (given in arrival order) and summarize each
@@ -9,34 +8,19 @@ type Totals = { count: number; min: number; max: number; sum: number };
  */
 export function summarize(readings: Reading[], config: Config): WindowSummary[] {
   const cleaner = createCleaner(config);
-  const devices = new Map<string, Map<number, Totals>>();
+  const devices = new Map<string, DeviceWindows>();
 
   for (const reading of readings) {
     if (!cleaner.accept(reading)) continue;
 
-    const { deviceId, ts } = reading;
-    const value = reading.value as number; // accepted readings always have a finite value
-    const windowStart = Math.floor(ts / config.windowMs) * config.windowMs;
-
-    let windows = devices.get(deviceId);
-    if (!windows) devices.set(deviceId, (windows = new Map()));
-
-    const totals = windows.get(windowStart);
-    if (!totals) {
-      windows.set(windowStart, { count: 1, min: value, max: value, sum: value });
-    } else {
-      totals.count++;
-      totals.min = Math.min(totals.min, value);
-      totals.max = Math.max(totals.max, value);
-      totals.sum += value;
-    }
+    let windows = devices.get(reading.deviceId);
+    if (!windows) devices.set(reading.deviceId, (windows = new Map()));
+    addToWindow(windows, reading, config);
   }
 
   const summary: WindowSummary[] = [];
   for (const [deviceId, windows] of devices) {
-    for (const [windowStart, { count, min, max, sum }] of windows) {
-      summary.push({ deviceId, windowStart, count, min, max, avg: sum / count });
-    }
+    for (const [windowStart, totals] of windows) summary.push(toSummary(deviceId, windowStart, totals));
   }
   return summary.sort(byDeviceThenWindow);
 }
