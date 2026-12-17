@@ -84,6 +84,18 @@ test('drops a resent reading and keeps the first arrival', () => {
   assert.deepEqual(out, [{ deviceId: 'a', windowStart: 0, count: 2, min: 1, max: 3, avg: 2 }]);
 });
 
+test('a resend is a duplicate even if the original was dropped', () => {
+  const invalidFirst = summarize([r('a', 1_000, null, 7), r('a', 1_000, 50, 7), r('a', 2_000, 3)], config);
+  assert.deepEqual(invalidFirst, [{ deviceId: 'a', windowStart: 0, count: 1, min: 3, max: 3, avg: 3 }]);
+});
+
+test('does not modify its input', () => {
+  const input = [r('b', 2_000, 1), r('a', 3_000, null), r('a', 1_000, 2)].map((x) => Object.freeze(x));
+  const before = structuredClone(input);
+  summarize(Object.freeze(input) as Reading[], config);
+  assert.deepEqual(input, before);
+});
+
 test('the same seq on different devices is not a duplicate', () => {
   const out = summarize([r('a', 1_000, 1, 7), r('b', 1_000, 1, 7)], config);
   assert.equal(out.length, 2);
